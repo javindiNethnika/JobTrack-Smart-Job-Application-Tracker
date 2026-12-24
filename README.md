@@ -1,104 +1,74 @@
-# JobTrack-Smart-Job-Application-Tracker
-An AI-powered career assistant built with Go (Golang) that analyses resumes, matches candidates with job opportunities, identifies skill gaps, generates personalised career roadmaps, and provides intelligent interview preparation.
-# 🚀 CareerPilot AI
+# JobTrack
 
-### Intelligent Career Assistant Powered by Go & Artificial Intelligence
+JobTrack is a job application tracker. This initial project phase sets up the Go
+service, PostgreSQL, environment-based configuration, database models and
+migrations, and a database-aware health endpoint.
 
-CareerPilot AI is an intelligent career development platform designed to help job seekers improve their career opportunities through AI-powered resume analysis, smart job matching, skill gap identification, personalised career roadmaps, and interview preparation.
+## Requirements
 
-## ✨ Key Features
+- Go 1.27 or newer
+- Docker Desktop with Docker Compose
 
-- 📄 **AI Resume Analyzer** – Analyse resumes and extract important skills and qualifications.
-- 🎯 **Smart Job Matching** – Match candidate profiles with relevant job descriptions.
-- 🧠 **Skill Gap Analysis** – Identify missing skills and recommend areas for improvement.
-- 💬 **AI Career Assistant** – Get intelligent career guidance and recommendations.
-- 🎤 **Interview Simulator** – Generate interview questions and evaluate answers.
-- 🗺️ **Personalised Career Roadmap** – Create structured learning plans based on career goals.
-- 📊 **Career Dashboard** – Monitor applications and career development progress.
-- 🔐 **Secure Authentication** – Protect user accounts and personal information.
+## Run locally
 
-## 🛠️ Technology Stack
+1. Copy the example environment file and set a private local database password:
 
-| Technology | Purpose |
-|---|---|
-| Go (Golang) | Backend development |
-| Gin | REST API framework |
-| PostgreSQL | Database |
-| GORM | Database ORM |
-| JWT | Authentication |
-| React | Frontend |
-| TypeScript | Type safety |
-| Tailwind CSS | UI styling |
-| Ollama | Local AI integration |
-| Docker | Containerisation |
-| Git & GitHub | Version control |
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-## 🏗️ System Architecture
+2. Start PostgreSQL:
 
-```text
-React + TypeScript
-        |
-        v
-    Go + Gin API
-        |
-   +----+-----+
-   |          |
-   v          v
-PostgreSQL   AI Engine
-             (Ollama)
+   ```powershell
+   docker compose --env-file .env up -d postgres
+   ```
+
+3. Load the local settings into this PowerShell process and start the API (it
+   creates or updates the schema on startup):
+
+   ```powershell
+   Get-Content .env | ForEach-Object {
+     if ($_ -match '^\s*([^#=]+)=(.*)$') {
+       [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
+     }
+   }
+   go run ./backend/cmd/server
+   ```
+
+4. Check API and database readiness:
+
+   ```powershell
+   Invoke-RestMethod http://localhost:8080/healthz
+   ```
+
+   A healthy response is `{"database":"ok","status":"ok"}`.
+
+Run the backend tests with:
+
+```powershell
+go test ./...
 ```
 
-## 📁 Project Structure
+Stop PostgreSQL with `docker compose --env-file .env down`. To remove the local
+database volume as well, use `docker compose --env-file .env down -v`.
 
-```text
-CareerPilot-AI/
-│
-├── backend/
-│   ├── cmd/
-│   ├── config/
-│   ├── internal/
-│   ├── migrations/
-│   └── go.mod
-│
-├── frontend/
-│
-├── docker-compose.yml
-└── README.md
-```
+## Configuration
 
-## 🎯 Project Goals
+All settings are read from environment variables. `.env.example` documents the
+local values; the application does not load `.env` itself. Compose reads `.env`
+when passed with `--env-file`, and the API process inherits variables exported
+in the shell as shown above.
 
-- Develop professional backend engineering skills using Go.
-- Explore practical AI and LLM integration.
-- Build scalable RESTful APIs.
-- Apply clean architecture and software engineering principles.
-- Develop a real-world full-stack AI application.
+| Variable | Description | Default |
+| --- | --- | --- |
+| `APP_ENV` | Runtime environment (`development` or `production`) | `development` |
+| `SERVER_ADDR` | HTTP listen address | `:8080` |
+| `DB_HOST` | PostgreSQL hostname | `localhost` |
+| `DB_PORT` | PostgreSQL port | `5432` |
+| `DB_USER` | Database user | `jobtrack` |
+| `DB_PASSWORD` | Database password; required | — |
+| `DB_NAME` | Database name | `jobtrack` |
+| `DB_SSLMODE` | PostgreSQL TLS mode | `disable` |
 
-## 🚧 Development Status
-
-**Currently in development.**
-
-Features are being implemented progressively, starting with the Go backend foundation, followed by authentication, database integration, and AI-powered services.
-
-## 🔮 Future Improvements
-
-- Advanced AI-powered career recommendations.
-- Intelligent job discovery.
-- Automated CV improvement suggestions.
-- Cloud deployment.
-- Advanced analytics and reporting.
-
-## 👩‍💻 Developer
-
-**Javindi Nethnika**
-
-- GitHub: [@javindiNethnika](https://github.com/javindiNethnika)
-- LinkedIn: [Javindi Nethnika](https://www.linkedin.com/in/javindi-nethnika/)
-
-## 📜 License
-
-This project is licensed under the MIT License.
-
----
-
-⭐ If you find this project interesting, consider giving it a star!
+The database URL is assembled with URL-escaped credentials and uses UTC.
+Uploaded files and secrets are not stored in the repository.
