@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+
+/backend/uploads/
+/uploads/
+
+/bin/
+/dist/
+/node_modules/
+/vendor/
+
+*.log
+.DS_Store
+Thumbs.db
