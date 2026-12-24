@@ -28,6 +28,10 @@ func New(db *gorm.DB, generator ai.Generator, jwtSecret string) *Server {
 func (s *Server) Router() *gin.Engine {
 	router := gin.New()
 	router.Use(gin.Recovery())
+	router.Use(func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
+		c.Next()
+	})
 	router.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 
 	api := router.Group("/api")
@@ -57,6 +61,10 @@ func (s *Server) register(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "name, valid email, and password (at least 8 characters) are required"})
+		return
+	}
+	if len([]byte(input.Password)) > 72 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "password must be at most 72 bytes"})
 		return
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
@@ -126,7 +134,7 @@ func (s *Server) authenticate() gin.HandlerFunc {
 			}
 			return s.jwtSecret, nil
 		})
-		if err != nil || !token.Valid {
+		if err != nil || token == nil || !token.Valid {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired token"})
 			return
 		}
@@ -182,8 +190,8 @@ func (s *Server) skillGaps(c *gin.Context) {
 		Current string `json:"current_skills" binding:"required"`
 		Target  string `json:"target_role" binding:"required"`
 	}
-	if c.ShouldBindJSON(&in) != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "current_skills and target_role are required"})
+	if c.ShouldBindJSON(&in) != nil || len(in.Current)+len(in.Target) > 20000 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "current_skills and target_role are required (20000 characters maximum combined)"})
 		return
 	}
 	s.generate(c, "Identify skill gaps for the target role. Prioritize missing skills and suggest practical ways to learn them.\n\nCurrent skills:\n"+in.Current+"\n\nTarget role:\n"+in.Target)
@@ -205,8 +213,8 @@ func (s *Server) interview(c *gin.Context) {
 		Role   string `json:"role" binding:"required"`
 		Answer string `json:"answer"`
 	}
-	if c.ShouldBindJSON(&in) != nil || len(in.Answer) > 10000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "role is required; answer must be at most 10000 characters"})
+	if c.ShouldBindJSON(&in) != nil || len(in.Role)+len(in.Answer) > 12000 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "role is required (12000 characters maximum combined)"})
 		return
 	}
 	prompt := "Act as an interview coach. Provide one relevant interview question for the role and briefly explain what a strong answer should cover.\n\nRole:\n" + in.Role
@@ -221,8 +229,8 @@ func (s *Server) roadmap(c *gin.Context) {
 		Goal   string `json:"career_goal" binding:"required"`
 		Skills string `json:"current_skills"`
 	}
-	if c.ShouldBindJSON(&in) != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "career_goal is required"})
+	if c.ShouldBindJSON(&in) != nil || len(in.Goal)+len(in.Skills) > 12000 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "career_goal is required (12000 characters maximum combined)"})
 		return
 	}
 	s.generate(c, "Create a personalized career roadmap with phased milestones, practical projects, and learning resources. Account for current skills.\n\nCareer goal:\n"+in.Goal+"\n\nCurrent skills:\n"+in.Skills)
@@ -273,12 +281,18 @@ func (s *Server) updateApplication(c *gin.Context) {
 		JobURL  string `json:"job_url"`
 		Notes   string `json:"notes"`
 	}
-	if c.ShouldBindJSON(&input) != nil || !validStatus(input.Status) {
+	if c.ShouldBindJSON(&input) != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "company, role, and valid status are required"})
+		return
+	}
+	input.Company = strings.TrimSpace(input.Company)
+	input.Role = strings.TrimSpace(input.Role)
+	if input.Company == "" || input.Role == "" || !validStatus(input.Status) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "company, role, and valid status are required"})
 		return
 	}
 	result := s.db.Model(&models.Application{}).Where("id = ? AND user_id = ?", id, c.GetUint("userID")).Updates(map[string]any{
-		"company": strings.TrimSpace(input.Company), "role": strings.TrimSpace(input.Role),
+		"company": input.Company, "role": input.Role,
 		"status": input.Status, "job_url": input.JobURL, "notes": input.Notes,
 	})
 	if result.Error != nil {
